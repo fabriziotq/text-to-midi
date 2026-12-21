@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>text to midi</title>
+  <style>
+    :root { color-scheme: dark; --accent: #72c9ff; --surface: #222326; --surface-raised: #2c2d30; --line: #3a3b3f; --muted: #a4a5a9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 520px; height: 100vh; display: flex; flex-direction: column; background: #171719; color: #e7e7e9; font: 13px -apple-system, BlinkMacSystemFont, sans-serif; }
+    header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: #202022; border-bottom: 1px solid var(--line); }
+    button, input, select, textarea { font: inherit; }
+    button { color: #e7e7e9; background: #303135; border: 1px solid #48494d; border-radius: 5px; padding: 7px 11px; cursor: pointer; }
+    button:hover:not(:disabled) { background: #3a3b40; border-color: #68696d; }
+    button:disabled { opacity: .45; cursor: default; }
+    button.on, #apply-btn, #favorite-save { background: var(--accent); border-color: var(--accent); color: #171719; font-weight: 650; }
+    #location { margin-left: 4px; color: var(--accent); font: 600 19px Menlo, monospace; }
+    #status { margin-left: auto; color: var(--muted); }
+    #help-dialog { width: min(560px, calc(100vw - 36px)); max-height: calc(100vh - 40px); padding: 0; color: #e7e7e9; background: var(--surface); border: 1px solid #4b4d52; border-radius: 9px; box-shadow: 0 18px 55px #0009; }
+    #help-dialog::backdrop { background: #0009; }
+    .help-content { padding: 18px 20px; overflow-y: auto; max-height: calc(100vh - 42px); }
+    .help-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .help-heading h2 { margin: 0; color: var(--accent); font-size: 17px; }
+    .help-content h3 { margin: 14px 0 4px; font-size: 13px; color: #f0f0f1; }
+    .help-content p { margin: 0; color: #c5c6c9; line-height: 1.5; }
+    main { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 13px 14px; }
+    .panel-title { margin: 0 0 10px; color: #f0f0f1; font-size: 13px; font-weight: 650; letter-spacing: .01em; }
+    .favorite-row, .control-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+    .favorite-row select { flex: 1 1 180px; }
+    .favorite-row input { flex: 1 1 130px; }
+    .control-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+    .control-section { padding: 12px 14px; }
+    .control-section .panel-title { color: var(--accent); }
+    .control-row + .control-row { margin-top: 12px; }
+    label { color: #c5c6c9; font-weight: 600; }
+    input:not([type="range"]):not([type="checkbox"]), select { min-width: 0; color: #e6e6e8; background: #18191b; border: 1px solid #45464a; border-radius: 4px; padding: 7px 8px; }
+    input[type="number"] { width: 58px; }
+    input[type="range"] { width: 100px; accent-color: var(--accent); }
+    input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
+    output { color: #bfc0c3; font-variant-numeric: tabular-nums; }
+    #progression-input { width: 100%; min-height: 74px; resize: vertical; color: #f0f0f1; background: #18191b; border: 1px solid #45464a; border-radius: 5px; padding: 10px; font: 13px/1.55 Menlo, monospace; }
+    #apply-summary { display: block; margin-top: 10px; color: #c6c7ca; line-height: 1.5; }
+    #preview { flex: 1; min-height: 190px; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 14px; overflow: auto; }
+    #preview h3 { margin: 0 0 12px; font-size: 14px; }
+    .chord-display { position: relative; flex: 0 0 180px; min-height: 96px; padding: 11px 13px; background: var(--surface-raised); border: 1px solid #3b3c40; border-left: 3px solid var(--accent); border-radius: 5px; display: flex; flex-direction: column; gap: 8px; }
+    .chord-timeline { display: flex; align-items: stretch; gap: 9px; overflow-x: auto; padding: 2px 0 10px; }
+    .resize-handle { position: absolute; z-index: 1; top: 0; right: 0; bottom: 0; width: 12px; cursor: ew-resize; touch-action: none; }
+    .resize-handle::after { content: ''; position: absolute; top: 36%; bottom: 36%; left: 5px; width: 2px; background: #888; border-radius: 2px; }
+    .chord-name { color: var(--accent); font-weight: 700; }
+    .notes-list { display: flex; gap: 5px; margin-top: 2px; flex-wrap: wrap; }
+    .note { color: #a9dcf7; background: #343c42; padding: 4px 6px; border-radius: 3px; font-size: 11px; white-space: nowrap; }
+    .duration { color: var(--muted); font-size: 11px; }
+    @media (max-width: 700px) { .control-layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <button id="play">Play</button>
+    <button id="stop">Stop</button>
+    <div id="location">-|-|---</div>
+    <button id="help-btn" type="button" aria-haspopup="dialog" aria-controls="help-dialog">Info</button>
+    <div id="status">connecting...</div>
+  </header>
+
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="help-content">
+      <div class="help-heading"><h2 id="help-title">Quick guide</h2><button id="help-close" type="button" aria-label="Close information">Close</button></div>
+      <h3>Progression and notation</h3>
+      <p>Type chords separated by commas, periods, or hyphens. Choose Chord names for symbols such as C, Am, or do menor. Choose Degrees to use Roman numerals or Spanish ordinals (primero through septimo), then select the key. In Roman numerals, uppercase means major, lowercase means minor, and °/dim means diminished; 6 gives first inversion. Ordinals use the key's diatonic chord by default, or you can write “cuarto mayor” / “cuarto menor”.</p>
+      <h3>Sound and voicing</h3>
+      <p>Octave sets the register. Voicing chooses root position or closer movement between chords. Velocity changes attack strength; Articulation changes note length. Enable Strum to stagger chord notes, then choose direction and amount.</p>
+      <h3>MIDI destination</h3>
+      <p>Select an instrument or MIDI track. New MIDI clip creates notes at LUNA's current cursor. Append to MIDI clip adds them after the clip's last note; select the MIDI clip to edit.</p>
+      <h3>Preview and apply</h3>
+      <p>The summary shows chord and note counts plus total length. Live Preview shows the notes and starts each chord at one bar by default. Drag a chord's right edge to change its length; later chords follow automatically. Refresh preview reparses the text. Apply Notes writes the preview to the selected destination. Play and Stop control LUNA's transport.</p>
+      <h3>Saved progressions</h3>
+      <p>Name a progression and choose Save to keep it on this computer. Select one to load, rename, or delete it.</p>
+    </div>
+  </dialog>
+  
+  <main>
+    <section class="panel" aria-labelledby="favorites-heading">
+      <h2 class="panel-title" id="favorites-heading">Saved progressions</h2>
+      <div class="favorite-row">
+        <select id="favorite-select"><option value="">Select a saved progression</option></select>
+        <input id="favorite-name" type="text" placeholder="Favorite name" aria-label="Favorite name">
+        <button id="favorite-save">Save</button>
+        <button id="favorite-load" disabled>Load</button>
+        <button id="favorite-rename" disabled>Rename</button>
+        <button id="favorite-delete" disabled>Delete</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="progression-heading">
+      <h2 class="panel-title" id="progression-heading">Chord progression</h2>
+      <div class="control-row" style="margin-bottom: 9px">
+        <label for="notation-mode">Notation</label>
+        <select id="notation-mode"><option value="chords">Chord names</option><option value="degrees">Degrees (Roman numerals)</option></select>
+        <span id="degree-controls" hidden>
+          <label for="key-tonic">Key</label>
+          <select id="key-tonic"><option>C</option><option>C#</option><option>D</option><option>Eb</option><option>E</option><option>F</option><option>F#</option><option>G</option><option>Ab</option><option>A</option><option>Bb</option><option>B</option></select>
+          <select id="key-mode" aria-label="Key mode"><option value="major">Major</option><option value="minor" selected>Minor</option></select>
+        </span>
+      </div>
+      <textarea id="progression-input" placeholder="Enter chords (e.g., C, G, Am, F or do mayor - sol - la menor - fa)"></textarea>
+    </section>
+
+    <div class="control-layout">
+      <section class="panel control-section" aria-labelledby="sound-heading">
+        <h2 class="panel-title" id="sound-heading">Sound and voicing</h2>
+        <div class="control-row">
+          <label for="base-octave">Octave</label><input type="number" id="base-octave" value="3" min="0" max="10">
+          <label for="voicing-select">Voicing</label><select id="voicing-select"><option value="root">Root position</option><option value="close">Close voices</option></select>
+        </div>
+        <div class="control-row">
+          <label for="velocity-control">Velocity</label><input type="range" id="velocity-control" min="50" max="150" value="100" step="1"><output id="velocity-readout">100%</output>
+          <label for="articulation-control">Articulation</label><input type="range" id="articulation-control" min="25" max="100" value="100" step="1"><output id="articulation-readout">100%</output>
+        </div>
+        <div class="control-row">
+          <label for="strum-enabled">Strum</label><input type="checkbox" id="strum-enabled">
+          <label for="strum-direction">Direction</label><select id="strum-direction"><option value="up">Low to high</option><option value="down">High to low</option></select>
+          <label for="strum-amount">Amount</label><input type="range" id="strum-amount" min="0" max="120" value="30" step="1"><output id="strum-readout">30 ms</output>
+        </div>
+      </section>
+
+      <section class="panel control-section" aria-labelledby="destination-heading">
+        <h2 class="panel-title" id="destination-heading">MIDI destination</h2>
+        <div class="control-row">
+          <label for="track-select">Target track</label>
+          <select id="track-select"><option value="">Select a track</option></select>
+        </div>
+        <div class="control-row">
+          <label for="apply-mode">Apply mode</label>
+          <select id="apply-mode"><option value="new">New MIDI clip at cursor</option><option value="append">Append to MIDI clip</option></select>
+          <label for="clip-select" id="clip-select-label" hidden>MIDI clip</label>
+          <select id="clip-select" hidden><option value="">Select a MIDI clip</option></select>
+        </div>
+        <output id="apply-summary" aria-live="polite">Enter a progression to see the MIDI summary.</output>
+        <div class="control-row" style="justify-content: flex-end; margin-top: 12px">
+          <button id="parse-btn">Refresh preview</button>
+          <button id="apply-btn" disabled>Apply Notes</button>
+        </div>
+      </section>
+    </div>
+    
+    <div id="preview">
+      <h3>Live Preview</h3>
+      <p>Enter a progression above to see one bar per chord.</p>
+    </div>
+  </main>
+  
+  <script src="vendor/luna.global.js"></script>
+  <script src="logic.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

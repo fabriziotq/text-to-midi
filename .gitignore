@@ -1,0 +1,10 @@
+node_modules/
+*.zip
+*.lunaaddon
+!text-to-midi.lunaaddon
+.DS_Store
+*.swp
+main.js.backup
+main.js.fixed
+temp_*.js
+vendor/*.map

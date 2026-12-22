@@ -66,7 +66,7 @@ npm run pack
 
 ## Instalación
 
-Descargá [`text-to-midi.lunaaddon`](text-to-midi.lunaaddon) y abrilo con LUNA. Para instalar desde el código fuente con el SDK disponible:
+Descargá [`text-to-midi.lunaaddon`](https://github.com/fabriziotq/text-to-midi/releases/latest/download/text-to-midi.lunaaddon) y abrilo con LUNA. Para instalar desde el código fuente con el SDK disponible:
 
 ```sh
 node ../dist/cli.js install my-add-on
